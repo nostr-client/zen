@@ -4,6 +4,8 @@ The quiet nostr client. **Read. Nothing else.**
 
 **Live:** https://nostr-client.github.io/zen/
 
+![screenshot](screenshot.png)
+
 One HTML file. Serif type, a moss accent, no counts, no buttons, no
 composer — just *world* (the firehose) and *circle* (people you follow), and
 conversations when you click into them.
