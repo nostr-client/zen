@@ -1,0 +1,128 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>zen</title>
+<meta name="description" content="The quiet nostr client. Read. Nothing else.">
+<link rel="stylesheet" href="https://nostr-client.github.io/theme/theme.css">
+<style>
+  :root {
+    /* zen reskins the shared components by overriding two tokens */
+    --nc-font-content: "Iowan Old Style", "Palatino Linotype", Palatino, Georgia, serif;
+    --nc-accent: #4a7d5f; /* moss */
+    --nc-accent-soft: #ecf3ee;
+  }
+  body { max-width: 37rem; margin: 0 auto; padding: 0 1.2rem 6rem; }
+  header { display: flex; justify-content: space-between; align-items: baseline;
+    padding: 2.6rem 0 1.6rem; }
+  header .brand { font-family: var(--nc-font-content); font-size: 1.35rem;
+    letter-spacing: .01em; color: var(--nc-ink); text-decoration: none; }
+  header .brand::before { content: '⋅'; color: var(--nc-accent); margin-right: .45rem; }
+  .mode { display: flex; gap: 1.4rem; justify-content: center; margin: 0 0 1.8rem; }
+  .mode button { font: inherit; font-size: .82rem; letter-spacing: .14em;
+    text-transform: uppercase; background: none; border: none; cursor: pointer;
+    color: var(--nc-faint); padding: .2em 0; border-bottom: 1px solid transparent; }
+  .mode button.active { color: var(--nc-ink); border-bottom-color: var(--nc-accent); }
+  nostr-feed { --nc-shadow: none; font-size: 1.02rem; }
+  #thread-view { display: none; }
+  #thread-view.open { display: block; }
+  #feed-view.closed { display: none; }
+  .back { font: inherit; font-size: .82rem; letter-spacing: .14em; text-transform: uppercase;
+    background: none; border: none; cursor: pointer; color: var(--nc-soft);
+    padding: 0 0 1.2rem; }
+  .back:hover { color: var(--nc-ink); }
+  #empty { text-align: center; color: var(--nc-faint); padding: 3rem 0;
+    font-family: var(--nc-font-content); font-style: italic; }
+</style>
+</head>
+<body>
+<header>
+  <a class="brand" href="https://github.com/nostr-client/zen">zen</a>
+  <nostr-login label="begin"></nostr-login>
+</header>
+
+<div id="feed-view">
+  <div class="mode">
+    <button data-mode="world" class="active">world</button>
+    <button data-mode="circle">circle</button>
+  </div>
+  <div id="empty" hidden>log in, and your circle appears here</div>
+  <nostr-feed id="feed" limit="25"></nostr-feed>
+</div>
+
+<div id="thread-view">
+  <button class="back" id="back">← back</button>
+  <nostr-thread id="thread"></nostr-thread>
+</div>
+
+<script type="module">
+  import 'https://nostr-client.github.io/login/login.js'
+  import 'https://nostr-client.github.io/feed/feed.js'
+  import 'https://nostr-client.github.io/thread/thread.js'
+  import { parseRefs } from 'https://nostr-client.github.io/thread/thread.js'
+  import { defaultPool } from 'https://nostr-client.github.io/pool/pool.js'
+
+  const feed = document.getElementById('feed')
+  const empty = document.getElementById('empty')
+  const feedView = document.getElementById('feed-view')
+  const threadView = document.getElementById('thread-view')
+  const thread = document.getElementById('thread')
+  let follows = null
+  let mode = 'world'
+
+  // ---- world / circle
+  const buttons = document.querySelectorAll('.mode button')
+  async function setMode(next) {
+    mode = next
+    for (const b of buttons) b.classList.toggle('active', b.dataset.mode === mode)
+    if (mode === 'world') {
+      empty.hidden = true; feed.hidden = false
+      feed.removeAttribute('authors')
+    } else {
+      if (!window.nostrPubkey) { empty.hidden = false; feed.hidden = true; return }
+      if (!follows) {
+        const contacts = await defaultPool().get({ kinds: [3], authors: [window.nostrPubkey] })
+        follows = (contacts?.tags ?? [])
+          .filter((t) => t[0] === 'p' && /^[0-9a-f]{64}$/.test(t[1] ?? '')).map((t) => t[1])
+      }
+      if (follows.length) {
+        empty.hidden = true; feed.hidden = false
+        feed.setAttribute('authors', follows.slice(0, 500).join(','))
+      } else {
+        empty.textContent = 'your circle is empty — follow someone first'
+        empty.hidden = false; feed.hidden = true
+      }
+    }
+  }
+  for (const b of buttons) b.onclick = () => setMode(b.dataset.mode)
+  window.addEventListener('nostr:login', () => { follows = null; if (mode === 'circle') setMode('circle') })
+  window.addEventListener('nostr:logout', () => { follows = null; if (mode === 'circle') setMode('circle') })
+
+  // ---- reading a conversation
+  function openThread(id) {
+    thread.setAttribute('event-id', id)
+    feedView.classList.add('closed')
+    threadView.classList.add('open')
+    history.pushState({ thread: id }, '', '#' + id)
+    scrollTo(0, 0)
+  }
+  function closeThread() {
+    feedView.classList.remove('closed')
+    threadView.classList.remove('open')
+    if (location.hash) history.pushState({}, '', location.pathname)
+  }
+  document.addEventListener('nostr:note-click', (e) => {
+    const refs = parseRefs(e.detail.event)
+    openThread(refs.root ?? e.detail.event.id)
+  })
+  document.getElementById('back').onclick = closeThread
+  addEventListener('popstate', () => {
+    const id = location.hash.slice(1)
+    /^[0-9a-f]{64}$/.test(id) ? openThread(id) : closeThread()
+  })
+  const initial = location.hash.slice(1)
+  if (/^[0-9a-f]{64}$/.test(initial)) openThread(initial)
+</script>
+</body>
+</html>
