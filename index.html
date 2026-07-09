@@ -65,13 +65,8 @@
 </div>
 
 <script type="module">
-  // quiet on the outside, hardened on the inside: verified events, local cache
-  {
-    const { Pool } = await import('https://nostr-client.github.io/pool/pool.js')
-    const { withVerify } = await import('https://nostr-client.github.io/verify/verify.js')
-    const { withCache } = await import('https://nostr-client.github.io/cache/cache.js')
-    globalThis.__nostrClientPool = withCache(withVerify(new Pool()))
-  }
+  // hardened default pool: verified events, local cache, saved relays
+  await import('https://nostr-client.github.io/setup/setup.js')
   await import('https://nostr-client.github.io/login/login.js')
   await import('https://nostr-client.github.io/feed/feed.js')
   const { parseRefs } = await import('https://nostr-client.github.io/thread/thread.js')
